@@ -162,6 +162,7 @@ For two iPhones with different Bark keys, replace only the existing `bark_url` v
 The plugin sends to every distinct endpoint. Identical endpoints are sent only once. Arrays accept at most 10 key-in-path URLs; `/push` plus `device_key` remains single-endpoint only. A failed endpoint is reported after the others are attempted.
 | `enabled` | `true` | Master switch for automatic notifications. |
 | `suppress_when_mac_active_seconds` | `0` (off) | On macOS, skip automatic Bark notifications when local keyboard/mouse input occurred within this many seconds. Integer, 0–86400. Use `120` for a two-minute activity window. |
+| `notify_when_mac_active` | `false` | While `suppress_when_mac_active_seconds` suppresses Bark, send a local `terminal-notifier` banner instead. Applies to enabled `done` and `blocked` events regardless of app or workspace focus. |
 | `locale` | `"zh-CN"` | `"zh-CN"` or `"en"`; controls default status labels and body text. |
 | `timeout_ms` | `5000` | Per-attempt deadline, including reading the response body. Integer, 100–10000. |
 | `retries` | `1` | Additional attempts after transient errors. Integer, 0–2. |
@@ -176,7 +177,9 @@ Unknown options, unsupported template variables and invalid types are errors rat
 
 Add `"suppress_when_mac_active_seconds": 120` to the actual plugin configuration, preserving existing endpoints and other settings. It applies to the next automatic event without restarting Herdr or reloading Pi. Set it to `0` to disable.
 
-Before sending `done` or `blocked` (including ask), the plugin queries `HIDIdleTime` through macOS's built-in `ioreg`. Input in any app counts, not just cmux. SSH input does not reset the Mac's local input idle time; remote desktop control may. Input within the last 120 seconds skips that Bark notification; otherwise it sends normally. Herdr state and local notifications are unchanged.
+For `done` and `blocked` (including ask), the plugin reads `HIDIdleTime` via `ioreg`. Input in any app counts; SSH input does not reset the timer, but remote desktop input may. Add `"notify_when_mac_active": true` to show a local banner instead of Bark while active (`terminal-notifier` must be on PATH). At or beyond the threshold, only Bark is sent.
+
+Local banners show the task's workspace and tab (when available) and request the `Glass` sound. Titles omit Pi but name other agents. Only the latest banner per pane is kept; clicking activates cmux, focuses the event's Herdr workspace if still available, and clears that group. It does not select a specific tab.
 
 This is an activity heuristic, not precise presence detection: notifications may be suppressed for two minutes after leaving, and watching without input may count as idle. **Skipped notifications are not queued or sent later.** Non-macOS hosts and failed lookups send normally; explicit `test` commands bypass suppression. The feature defaults to off for compatibility. Optional simulated self-check: `node scripts/check_activity.mjs` (no hardware or network access).
 
@@ -483,6 +486,7 @@ Linked JavaScript and config changes apply on the next invocation. After editing
 | Example key error | Replace `YOUR_BARK_KEY` with your actual Bark key. |
 | Invalid JSON or unknown option | Use strict JSON, the documented names and types, and run `check`. Errors omit raw values to protect credentials. |
 | Test succeeds, automatic notifications do not | Use Herdr 0.9.5+, check plugin enable state and `enabled`, then inspect plugin logs. Focused completions may arrive as `idle`; they notify only after the event pane's `agent get` confirms matching completion/state-change sequences. Startup idle, session changes, missing fields and failed lookups are intentionally skipped. |
+| A background Herdr workspace chimes but shows no banner in cmux | Several Herdr workspaces can share one cmux surface. With `delivery = "terminal"`, cmux can suppress banners because that surface is focused. On macOS, set `delivery = "system"` under `[ui.toast]` in **Herdr's `config.toml`** to let Herdr decide which tasks are in the background and post directly to macOS. This replaces terminal delivery, requires notification permission, and does not affect Bark. |
 | Only workspace/pane IDs are shown | The host did not provide matching labels, or no pane title was available. Set a meaningful pane title in Herdr. |
 | HTTP 4xx | Check the key and endpoint; use `/push` only with `device_key`. HTTP 429 is retried. |
 | HTTP 5xx / network error / timeout | Check Bark availability, DNS, firewall, and HTTPS trust. Redirects are refused; configure the final endpoint. |

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { enrichPaneTitle, resolveCompletion } from '../src/herdr.mjs';
+import { enrichPaneTitle, resolveCompletion, notifyLocal } from '../src/herdr.mjs';
 import { sampleEvent } from '../src/message.mjs';
 import { readFile } from 'node:fs/promises';
 
@@ -82,4 +82,40 @@ test('rejects startup idle, missing sequences, stale states and identity mismatc
   }
   assert.match((await resolveCompletion(event, env, async () => { throw new Error('timeout'); })).skip, /lookup failed/);
   assert.match((await resolveCompletion(event, {})).skip, /no pane\/host/);
+});
+
+test('local delivery shows both statuses without consulting workspace focus', async () => {
+  for (const status_label of ['完成', '需要处理']) {
+    const calls = [];
+    await notifyLocal({ workspace_id: 'w1', workspace: 'w1', pane_id: 'w1:p2', agent_id: 'pi', agent: 'Pi', status_label }, env, 'zh-CN', async (bin, args) => {
+      calls.push([bin, args]);
+      if (args[0] === 'pane') return { stdout: JSON.stringify({ result: { pane: { workspace_id: 'w1', pane_id: 'w1:p2', tab_id: 'w1:t2' } } }) };
+      if (args[0] === 'tab') return { stdout: JSON.stringify({ result: { tab: { workspace_id: 'w1', tab_id: 'w1:t2', label: '后台任务', focused: false } } }) };
+      return { stdout: JSON.stringify({ result: { workspace: { workspace_id: 'w1', label: 'my-games', focused: true } } }) };
+    });
+    assert.deepEqual(calls, [[env.HERDR_BIN_PATH, ['workspace', 'get', 'w1']],
+      [env.HERDR_BIN_PATH, ['pane', 'get', 'w1:p2']], [env.HERDR_BIN_PATH, ['tab', 'get', 'w1:t2']],
+      ['terminal-notifier', ['-title', `Herdr · ${status_label}`, '-subtitle', '工作区: my-games', '-message', '标签页: 后台任务',
+        '-sound', 'Glass', '-group', 'herdr-bark-dzE6cDI', '-activate', 'com.cmuxterm.app', '-execute', "HERDR_SOCKET_PATH='/tmp/test.sock' '/path with spaces/herdr' workspace focus w1\nPATH=/opt/homebrew/bin:/usr/local/bin:$PATH terminal-notifier -remove herdr-bark-dzE6cDI"]]]);
+  }
+});
+
+test('missing tab still sends a banner and click command never includes raw event text', async () => {
+  let banner;
+  await notifyLocal({ workspace_id: 'w1', workspace: 'Games', pane_id: 'p;unsafe', agent_id: 'codex', agent: 'Codex', status_label: 'Done', message: 'Ready.' }, env, 'en', async (bin, args) => {
+    if (bin === env.HERDR_BIN_PATH) throw new Error('pane closed');
+    banner = args;
+  });
+  assert.equal(banner[banner.indexOf('-message') + 1], 'Ready.');
+  assert.equal(banner[banner.indexOf('-title') + 1], 'Herdr · Codex · Done');
+  assert.doesNotMatch(banner[banner.indexOf('-execute') + 1], /unsafe|;/);
+});
+
+test('click skips navigation without a valid workspace ID or originating socket', async () => {
+  for (const [id, host] of [['w1;bad', env], ['w1', {}]]) {
+    let banner;
+    await notifyLocal({ workspace_id: id, workspace: 'Games', tab: '1' }, host, 'en', async (_, args) => { banner = args; });
+    assert.doesNotMatch(banner.at(-1), /workspace focus|;bad/);
+    assert.match(banner.at(-1), /terminal-notifier -remove/);
+  }
 });

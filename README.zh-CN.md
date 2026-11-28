@@ -162,6 +162,7 @@ herdr plugin config-dir herdr.bark-notify
 插件会向每个不同地址推送；相同地址只发一次。数组最多支持 10 个含 Key 的 URL；`/push` 配合 `device_key` 仍只支持单地址。某个地址失败时会继续尝试其他地址，并报告错误。
 | `enabled` | `true` | 自动通知总开关。 |
 | `suppress_when_mac_active_seconds` | `0`（关闭） | macOS 上，最近指定秒数内有键鼠操作则跳过自动 Bark 通知；整数，0–86400。设为 `120` 表示最近 2 分钟使用 Mac 时不推送。 |
+| `notify_when_mac_active` | `false` | 当 `suppress_when_mac_active_seconds` 因 Mac 活跃而跳过 Bark 时，改用本地 `terminal-notifier`。适用于已启用的完成和需要处理事件，不看前台 App 或工作区焦点。 |
 | `locale` | `"zh-CN"` | 支持 `"zh-CN"`、`"en"`，控制默认状态标签和正文。 |
 | `timeout_ms` | `5000` | 每次请求的超时毫秒数，包含读取响应正文；整数，100–10000。 |
 | `retries` | `1` | 临时错误后额外重试次数；整数，0–2。 |
@@ -176,7 +177,9 @@ herdr plugin config-dir herdr.bark-notify
 
 在实际插件配置中添加 `"suppress_when_mac_active_seconds": 120`，保留已有地址和其他设置。下次自动事件立即生效，无需重启 Herdr 或重新加载 Pi。设为 `0` 可关闭此功能。
 
-插件在发送 `done` 或 `blocked`（包括 ask）时，使用 macOS 自带的 `ioreg` 查询 `HIDIdleTime`；任意 App 中的键鼠操作都算活跃，不只限于 cmux。SSH 操作不重置 Mac 本地的输入空闲时间；远程桌面控制则可能重置。最近 120 秒内有操作就跳过本次 Bark，否则正常推送。只影响 Bark，不改变 Herdr 状态或本地通知。
+`done` 或 `blocked`（包括 ask）事件通过 `ioreg` 读取 `HIDIdleTime`。任意 App 的键鼠输入都算活跃；SSH 不会重置计时，远程桌面可能会。加上 `"notify_when_mac_active": true` 后，活跃时只发本地横幅（PATH 中需有 `terminal-notifier`），空闲达到阈值后只发 Bark。
+
+本地横幅显示任务所属的工作区和标签页（如可获取），播放 `Glass` 提示音。标题省略 Pi，其他 Agent 仍显示名称。同一窗格只保留最新通知；点击会激活 cmux、切到发出通知的 Herdr 工作区（若仍存在）并清除该组，不指定标签页。
 
 这是活动时间判断，不是精确的人体在场检测：离开 Mac 后的前 2 分钟仍可能被静音，长时间只看屏幕则可能被判为空闲。**跳过的通知不会在稍后补发**。非 macOS 或查询失败时照常通知；显式 `test` 命令绕过此限制。默认关闭，避免改变已有用户行为。可选模拟自检：`node scripts/check_activity.mjs`（不访问硬件或网络）。
 
@@ -483,6 +486,7 @@ Herdr 的 `disable` 会停止自动事件执行。也可以在 `config.json` 中
 | 提示示例密钥未替换 | 将 `YOUR_BARK_KEY` 替换成真实设备密钥。 |
 | JSON 或字段错误 | 使用标准 JSON、文档中的字段名和类型，并运行 `check`。错误消息不会输出原始配置值。 |
 | 测试能收到，自动通知收不到 | 使用 Herdr 0.9.5+，检查插件启用状态和 `enabled`，再查看插件日志。聚焦 Pane 的完成可能以 `idle` 到达；只有对应 Pane 的 `agent get` 确认完成序号与状态序号一致才通知。初始空闲、会话切换、缺字段和查询失败会有意跳过。 |
+| 在 cmux 中使用 Herdr，另一个 Herdr 工作区完成时只响一声 | 多个 Herdr 工作区可以共用一个 cmux 面板。使用 `delivery = "terminal"` 时，cmux 可因该面板正被聚焦而不显示横幅。在 macOS 上，如需由 Herdr 判断前后台并直接显示系统通知，把 **Herdr 的 `config.toml`** 中 `[ui.toast]` 下的 `delivery` 改为 `"system"`。这会替换终端通知，不影响 Bark；需允许系统通知。 |
 | 只显示工作区 / Pane ID | 主机没有提供匹配的名称或 Pane 标题。可在 Herdr 中为 Pane 设置清晰名称。 |
 | HTTP 4xx | 检查密钥和端点；`/push` 必须配合 `device_key`。HTTP 429 会重试。 |
 | HTTP 5xx / 网络失败 / 超时 | 检查 Bark、DNS、防火墙和 HTTPS 证书信任；插件拒绝重定向，应配置最终地址。 |

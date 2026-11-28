@@ -17,3 +17,8 @@ export async function isMacActive(seconds, platform = process.platform, execImpl
   console.warn('Mac activity unavailable; sending normally. / 无法判断 Mac 活跃状态，照常通知。');
   return false;
 }
+
+export async function automaticDelivery(config, platform = process.platform, execImpl = exec) {
+  if (!await isMacActive(config.suppress_when_mac_active_seconds, platform, execImpl)) return 'bark';
+  return config.notify_when_mac_active ? 'local' : 'skip';
+}

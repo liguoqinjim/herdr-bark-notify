@@ -3,9 +3,9 @@ import { readFile } from 'node:fs/promises';
 import { configPath, initConfig, loadConfig, requireEndpoint, UserError } from './src/config.mjs';
 import { eventStatus, parseObject, buildNotification, sampleEvent, completionKey } from './src/message.mjs';
 import { sendBark } from './src/bark.mjs';
-import { enrichPaneTitle, resolveCompletion } from './src/herdr.mjs';
+import { enrichPaneTitle, resolveCompletion, notifyLocal } from './src/herdr.mjs';
 import { claimCompletion } from './src/dedupe.mjs';
-import { isMacActive } from './src/activity.mjs';
+import { automaticDelivery } from './src/activity.mjs';
 
 const help = `Herdr Bark Notify / Herdr Bark 通知
 
@@ -90,10 +90,16 @@ async function main() {
     return;
   }
   if (options.command === 'preview') return console.log(JSON.stringify(notification.payload, null, 2));
-  if (options.command === 'event' && await isMacActive(config.suppress_when_mac_active_seconds)) {
+  const delivery = options.command === 'event' ? await automaticDelivery(config) : 'bark';
+  if (delivery === 'skip') {
     return console.log('Skipped: Mac recently active. / Mac 最近有键鼠操作，已跳过本次 Bark 通知。');
   }
   if (key && !await claimCompletion(env, key)) return console.log('Skipped: duplicate completion. / 重复完成事件，已跳过。');
+  if (delivery === 'local') {
+    try { await notifyLocal(notification.variables, env, config.locale); }
+    catch { throw new UserError('Local notification failed; check terminal-notifier. / 本地通知失败，请检查 terminal-notifier。'); }
+    return console.log('Local notification sent. / 已发送本地通知。');
+  }
   if (options.command === 'test') notification.payload.title = `[TEST / 测试] ${notification.payload.title ?? 'Herdr Bark'}`;
   const result = await sendBark(config, notification.payload);
   console.log(`Bark notification sent (${notification.variables.status}; attempts=${result.attempts}). / Bark 通知已发送。`);

@@ -50,3 +50,34 @@ export async function resolveCompletion(event, env, execImpl = exec) {
     agent,
   };
 }
+
+export async function notifyLocal(variables, env, locale, execImpl = exec) {
+  const id = variables.workspace_id;
+  const options = { env, timeout: 2000, maxBuffer: 256 * 1024 };
+  async function get(kind, itemId) {
+    if (!id || !itemId || !env.HERDR_BIN_PATH || !env.HERDR_SOCKET_PATH) return;
+    try {
+      const { stdout } = await execImpl(env.HERDR_BIN_PATH, [kind, 'get', itemId], options);
+      const item = JSON.parse(stdout)?.result?.[kind];
+      if (item?.workspace_id === id && item[`${kind}_id`] === itemId) return item;
+    } catch { /* Closed panes/tabs must not suppress the notification. */ }
+  }
+  let workspace = variables.workspace;
+  if (workspace === id) workspace = (await get('workspace', id))?.label || workspace;
+  let tab = variables.tab;
+  if (!tab) {
+    const tabId = variables.tab_id || (await get('pane', variables.pane_id))?.tab_id;
+    tab = (await get('tab', tabId))?.label || tabId;
+  }
+  const title = variables.agent_id === 'pi' ? `Herdr · ${variables.status_label}` : `Herdr · ${variables.agent} · ${variables.status_label}`;
+  const subtitle = `${locale === 'en' ? 'Workspace' : '工作区'}: ${workspace}`;
+  const message = tab ? `${locale === 'en' ? 'Tab' : '标签页'}: ${tab}` : variables.message;
+  // terminal-notifier runs the click action in /bin/sh, outside the plugin environment.
+  const group = `herdr-bark-${Buffer.from(variables.pane_id || variables.tab_id || id || 'local').toString('base64url')}`;
+  const remove = `PATH=/opt/homebrew/bin:/usr/local/bin:$PATH terminal-notifier -remove ${group}`;
+  const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
+  const click = /^w[A-Za-z0-9]+$/.test(id) && env.HERDR_BIN_PATH && env.HERDR_SOCKET_PATH
+    ? `HERDR_SOCKET_PATH=${quote(env.HERDR_SOCKET_PATH)} ${quote(env.HERDR_BIN_PATH)} workspace focus ${id}\n${remove}` : remove;
+  await execImpl('terminal-notifier', ['-title', title, '-subtitle', subtitle, '-message', message,
+    '-sound', 'Glass', '-group', group, '-activate', 'com.cmuxterm.app', '-execute', click], options);
+}
