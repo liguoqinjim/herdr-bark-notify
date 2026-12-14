@@ -179,7 +179,7 @@ herdr plugin config-dir herdr.bark-notify
 
 `done` 或 `blocked`（包括 ask）事件通过 `ioreg` 读取 `HIDIdleTime`。任意 App 的键鼠输入都算活跃；SSH 不会重置计时，远程桌面可能会。加上 `"notify_when_mac_active": true` 后，活跃时只发本地横幅（PATH 中需有 `terminal-notifier`），空闲达到阈值后只发 Bark。
 
-本地横幅显示任务所属的工作区和标签页（如可获取），播放 `Glass` 提示音。标题省略 Pi，其他 Agent 仍显示名称。同一窗格只保留最新通知；点击会激活 cmux、切到发出通知的 Herdr 工作区（若仍存在）并清除该组，不指定标签页。
+本地横幅显示任务所属的工作区和标签页（如可获取），播放 `Glass` 提示音。标题省略 Pi，其他 Agent 仍显示名称。同一窗格只保留最新通知；点击会激活 cmux、切到发出通知的 Herdr 工作区（若仍存在）并清除该组，不指定标签页。未点开就离开时，只要该窗格的 Agent 重新进入 `working`，对应横幅也会自动清除；其他窗格的通知不受影响。
 
 这是活动时间判断，不是精确的人体在场检测：离开 Mac 后的前 2 分钟仍可能被静音，长时间只看屏幕则可能被判为空闲。**跳过的通知不会在稍后补发**。非 macOS 或查询失败时照常通知；显式 `test` 命令绕过此限制。默认关闭，避免改变已有用户行为。可选模拟自检：`node scripts/check_activity.mjs`（不访问硬件或网络）。
 

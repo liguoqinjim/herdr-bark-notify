@@ -21,9 +21,17 @@ export function parseObject(raw, label) {
 export function eventStatus(event, env = {}) {
   // Never infer completion from focused_pane_status: it may belong to another pane.
   // Plugin EventEnvelope uses snake_case; socket subscriptions use dot notation.
-  if ((event.event && ![EVENT, 'pane_agent_status_changed'].includes(event.event)) || (env.HERDR_PLUGIN_EVENT && ![EVENT, 'pane_agent_status_changed'].includes(env.HERDR_PLUGIN_EVENT))) return undefined;
-  const status = typeof event.data?.agent_status === 'string' ? event.data.agent_status.toLowerCase() : undefined;
+  const status = matchesEvent(event, env) && typeof event.data?.agent_status === 'string' ? event.data.agent_status.toLowerCase() : undefined;
   return ['done', 'idle', 'blocked'].includes(status) ? status : undefined;
+}
+
+function matchesEvent(event, env) {
+  return !((event.event && ![EVENT, 'pane_agent_status_changed'].includes(event.event)) || (env.HERDR_PLUGIN_EVENT && ![EVENT, 'pane_agent_status_changed'].includes(env.HERDR_PLUGIN_EVENT)));
+}
+
+// A pane that resumes work invalidates its unclicked banner.
+export function clearsNotification(event, env = {}) {
+  return matchesEvent(event, env) && typeof event.data?.agent_status === 'string' && event.data.agent_status.toLowerCase() === 'working';
 }
 
 function uuRemoteUrl(remote) {

@@ -51,6 +51,15 @@ export async function resolveCompletion(event, env, execImpl = exec) {
   };
 }
 
+const localGroup = ({ pane_id: paneId, tab_id: tabId, workspace_id: id }) =>
+  `herdr-bark-${Buffer.from(paneId || tabId || id || 'local').toString('base64url')}`;
+
+// A pane that resumed work clears the banner nobody clicked. Failures must not fail the hook.
+export async function clearLocal(variables, env, execImpl = exec) {
+  try {
+    await execImpl('terminal-notifier', ['-remove', localGroup(variables)], { env, timeout: 2000, maxBuffer: 256 * 1024 });
+  } catch { /* Missing binary or closed pane: nothing left to clear. */ }
+}
 export async function notifyLocal(variables, env, locale, execImpl = exec) {
   const id = variables.workspace_id;
   const options = { env, timeout: 2000, maxBuffer: 256 * 1024 };
@@ -73,7 +82,7 @@ export async function notifyLocal(variables, env, locale, execImpl = exec) {
   const subtitle = `${locale === 'en' ? 'Workspace' : '工作区'}: ${workspace}`;
   const message = tab ? `${locale === 'en' ? 'Tab' : '标签页'}: ${tab}` : variables.message;
   // terminal-notifier runs the click action in /bin/sh, outside the plugin environment.
-  const group = `herdr-bark-${Buffer.from(variables.pane_id || variables.tab_id || id || 'local').toString('base64url')}`;
+  const group = localGroup(variables);
   const remove = `PATH=/opt/homebrew/bin:/usr/local/bin:$PATH terminal-notifier -remove ${group}`;
   const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
   const click = /^w[A-Za-z0-9]+$/.test(id) && env.HERDR_BIN_PATH && env.HERDR_SOCKET_PATH

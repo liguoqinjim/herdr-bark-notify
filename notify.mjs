@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises';
 import { configPath, initConfig, loadConfig, requireEndpoint, UserError } from './src/config.mjs';
-import { eventStatus, parseObject, buildNotification, sampleEvent, completionKey } from './src/message.mjs';
+import { eventStatus, clearsNotification, parseObject, buildNotification, sampleEvent, completionKey } from './src/message.mjs';
 import { sendBark } from './src/bark.mjs';
-import { enrichPaneTitle, resolveCompletion, notifyLocal } from './src/herdr.mjs';
+import { enrichPaneTitle, resolveCompletion, notifyLocal, clearLocal } from './src/herdr.mjs';
 import { claimCompletion } from './src/dedupe.mjs';
 import { automaticDelivery } from './src/activity.mjs';
 
@@ -63,7 +63,11 @@ async function main() {
     event = parseObject(env.HERDR_PLUGIN_EVENT_JSON, 'HERDR_PLUGIN_EVENT_JSON');
   } else event = sampleEvent(options.status);
 
-  if (options.command === 'event' && !eventStatus(event, env)) return;
+  if (options.command === 'event' && !eventStatus(event, env)) {
+    // Working again means the unclicked banner for this pane is stale.
+    if (process.platform === 'darwin' && clearsNotification(event, env)) await clearLocal(event.data ?? {}, env);
+    return;
+  }
   let completion;
   let key;
   if (options.command === 'event') {

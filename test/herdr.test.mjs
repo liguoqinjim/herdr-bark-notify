@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { enrichPaneTitle, resolveCompletion, notifyLocal } from '../src/herdr.mjs';
+import { enrichPaneTitle, resolveCompletion, notifyLocal, clearLocal } from '../src/herdr.mjs';
 import { sampleEvent } from '../src/message.mjs';
 import { readFile } from 'node:fs/promises';
 
@@ -118,4 +118,17 @@ test('click skips navigation without a valid workspace ID or originating socket'
     assert.doesNotMatch(banner.at(-1), /workspace focus|;bad/);
     assert.match(banner.at(-1), /terminal-notifier -remove/);
   }
+});
+
+test('a resumed pane clears only its own group and never fails the hook', async () => {
+  const calls = [];
+  await clearLocal({ pane_id: 'w1:p2', workspace_id: 'w1' }, env, async (bin, args, options) => {
+    calls.push([bin, args]);
+    assert.equal(options.timeout, 2000);
+  });
+  assert.deepEqual(calls, [['terminal-notifier', ['-remove', 'herdr-bark-dzE6cDI']]]);
+  await clearLocal({ pane_id: 'w1:p3' }, env, async (bin, args) => {
+    assert.deepEqual(args, ['-remove', 'herdr-bark-dzE6cDM']);
+  });
+  await clearLocal({ pane_id: 'w1:p2' }, env, async () => { throw new Error('no binary'); });
 });

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { normalizeConfig } from '../src/config.mjs';
-import { EVENT, buildNotification, eventStatus, sampleEvent, parseObject, completionKey } from '../src/message.mjs';
+import { EVENT, buildNotification, eventStatus, clearsNotification, sampleEvent, parseObject, completionKey } from '../src/message.mjs';
 
 test('renders real Herdr event fields and matched context in both languages', async () => {
   const event = JSON.parse(await readFile(new URL('../fixtures/done.json', import.meta.url)));
@@ -26,6 +26,15 @@ test('filters non-notifying states and unrelated events before config is needed'
   assert.equal(eventStatus(sampleEvent(), { HERDR_PLUGIN_EVENT: 'pane.created' }), undefined);
   assert.equal(eventStatus({ data: {} }), undefined);
   assert.equal(eventStatus({ data: { agent_status: 'DONE' } }), 'done');
+});
+
+test('only a pane that resumed work clears its banner', () => {
+  const working = { ...sampleEvent(), data: { ...sampleEvent().data, agent_status: 'WORKING' } };
+  assert.equal(clearsNotification(working), true);
+  assert.equal(clearsNotification(working, { HERDR_PLUGIN_EVENT: 'pane_created' }), false);
+  assert.equal(clearsNotification({ ...working, event: 'pane.created' }), false);
+  for (const status of ['done', 'blocked', 'idle', undefined]) assert.equal(clearsNotification(sampleEvent(status)), false);
+  assert.equal(eventStatus(working), undefined);
 });
 
 test('idle remains distinct until Herdr verifies it; completion keys require matching positive sequences', () => {

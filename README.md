@@ -179,7 +179,7 @@ Add `"suppress_when_mac_active_seconds": 120` to the actual plugin configuration
 
 For `done` and `blocked` (including ask), the plugin reads `HIDIdleTime` via `ioreg`. Input in any app counts; SSH input does not reset the timer, but remote desktop input may. Add `"notify_when_mac_active": true` to show a local banner instead of Bark while active (`terminal-notifier` must be on PATH). At or beyond the threshold, only Bark is sent.
 
-Local banners show the task's workspace and tab (when available) and request the `Glass` sound. Titles omit Pi but name other agents. Only the latest banner per pane is kept; clicking activates cmux, focuses the event's Herdr workspace if still available, and clears that group. It does not select a specific tab.
+Local banners show the task's workspace and tab (when available) and request the `Glass` sound. Titles omit Pi but name other agents. Only the latest banner per pane is kept; clicking activates cmux, focuses the event's Herdr workspace if still available, and clears that group. It does not select a specific tab. A banner you never clicked is also cleared as soon as that pane's agent resumes `working`; other panes keep theirs.
 
 This is an activity heuristic, not precise presence detection: notifications may be suppressed for two minutes after leaving, and watching without input may count as idle. **Skipped notifications are not queued or sent later.** Non-macOS hosts and failed lookups send normally; explicit `test` commands bypass suppression. The feature defaults to off for compatibility. Optional simulated self-check: `node scripts/check_activity.mjs` (no hardware or network access).
 
